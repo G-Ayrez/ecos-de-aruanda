@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ecos de Aruanda</title>
+<meta property="og:title" content="Ecos de Aruanda">
+<meta property="og:description" content="Uma jornada de memórias, luz e amor. Toque para começar.">
+<meta property="og:type" content="website">
+<meta name="claude:search" content="Jogo narrativo de RPG top-down em pixel art 16-bit. O jogador explora um mundo espiritual, conversa com moradores, cumpre missões e recupera memórias. Roda no celular e no computador.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;background:#120c2a;color:#fdf3d8;font:500 16px/1.45 Nunito,sans-serif;touch-action:none}
+canvas#g{position:fixed;inset:0;image-rendering:pixelated}
+button{font:800 15px Nunito,sans-serif;color:#fdf3d8;background:#3b2a63;border:2px solid #d9b45a;border-radius:8px;padding:10px 14px;cursor:pointer;touch-action:none}
+#hud{position:fixed;left:8px;top:calc(8px + env(safe-area-inset-top,0px));right:64px;font-size:13px;text-shadow:0 1px 3px #000}
+#bar{display:flex;gap:5px;margin-top:5px;max-width:330px}#bar div{flex:1;display:flex;flex-direction:column;align-items:center;background:#1d1440d9;border:2px solid #d9b45a;border-radius:8px;padding:3px;font-size:11px;line-height:1.25;text-align:center}#bar div{cursor:pointer}#bar div.now{background:#5a3a78;animation:pulsa 1.2s infinite alternate}#bar div.lock{opacity:.45}@keyframes pulsa{to{box-shadow:0 0 10px 2px #ffd34d}}
+#bar div.ok{border-color:#7fd98a;opacity:.65}#bar canvas{width:32px;height:32px;image-rendering:pixelated}
+#mute{position:fixed;right:8px;top:calc(8px + env(safe-area-inset-top,0px));z-index:9}
+#dim{position:fixed;inset:0;background:#08041a;opacity:0;transition:opacity .8s;pointer-events:none}
+#box{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(620px,95%);max-height:75%;overflow:auto;background:#1d1440f2;border:3px double #d9b45a;border-radius:10px;padding:12px;z-index:5}
+#row{display:flex;gap:10px}#face{width:64px;height:64px;flex:none;image-rendering:pixelated;background:#4a377a;border-radius:6px}
+#text::after{content:' ▼';color:#d9b45a;font-size:11px}
+#name{font:700 18px 'Pixelify Sans',monospace;color:#ffd978}
+#opts button{display:block;width:100%;margin-top:7px;text-align:left}#opts button.sel{background:#7a4a78}
+.screen{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;padding:24px;background:radial-gradient(circle at 50% 35%,#5b3d8acc,#0d0824f5)}
+h1{font:700 clamp(38px,10vw,72px) 'Pixelify Sans',monospace;color:#ffd978;text-shadow:0 4px #6b2438}
+#pad,#a{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:4;opacity:.55;display:none}
+#pad{left:14px;width:144px;height:144px;border-radius:50%;background:#2a1e52;border:2px solid #d9b45a;font-size:24px}
+#pad span{position:absolute}
+#a{right:14px;width:92px;height:92px;border-radius:50%;padding:0}
+.touch #pad,.touch #a{display:block}
+.talk #pad,.talk #a{display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="g"></canvas><div id="dim"></div><div id="hud" hidden></div>
+<button id="mute">Som</button>
+<div id="pad"><span style="left:60px;top:8px">▲</span><span style="left:60px;bottom:8px">▼</span><span style="left:10px;top:52px">◀</span><span style="right:10px;top:52px">▶</span></div>
+<button id="a">Interagir (A)</button>
+<div id="box" hidden><div id="row"><canvas id="face" width="16" height="16"></canvas><div><div id="name"></div><div id="text"></div></div></div><div id="opts"></div></div>
+<div id="title" class="screen"><h1>Ecos de Aruanda</h1><p>Uma jornada de memórias, luz e amor.</p><button id="start">Começar Jornada</button><small>Celular: arraste o dedo para andar e toque para avançar.<br>PC: setas ou WASD, Espaço ou Enter</small></div>
+<div id="end" class="screen" hidden style="background:#0d082488"><h1>Para sempre</h1><p>Dedicado ao amor que se reconheceu entre amigos, pegou a estrada e encontrou seu axé.<br>Que Oxum, Ogum, Xangô e Iemanjá abençoem os dois.</p><button id="again">Jogar Novamente</button></div>
+<script>
+const $=id=>document.getElementById(id),cv=$('g'),c=cv.getContext('2d'),W=320,H=1600;
+let X=c,vw,vh,S,t=0,p,oz,kit,E,q,keys={},pad=[0,0],cam=0,lines=[],done,choice,sel=0,mode='title',endT=0;
+function size(){S=Math.max(1.5,Math.min(innerWidth/240,innerHeight/300,4));cv.width=(vw=Math.ceil(innerWidth/S))*3;cv.height=(vh=Math.ceil(innerHeight/S))*3;c.setTransform(3,0,0,3,0,0);cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';c.imageSmoothingEnabled=false}
+addEventListener('resize',size);size();
+if('ontouchstart'in window)document.body.classList.add('touch');
+const r=(x,y,w,h,k)=>{X.fillStyle=k;X.fillRect(Math.round(x),Math.round(y),w,h)};
+const oval=(x,y,a,b,k)=>{X.fillStyle=k;X.beginPath();X.ellipse(x,y,a,b,0,0,7);X.fill()};
+
+/* sprites: (x,y) = pés */
+const LOOK={
+ela:{h:'#a97848',tip:'#e6c283',long:1,top:'#18151c',j:'#7c1f38',gold:1},
+ele:{h:'#5a3825',beard:1,glass:1,top:'#111',j:'#5a3a28',plaid:1,messy:1},
+ere:{h:'#2a1a10',top:'#fff',j:'#58b8f0',skin:'#a86a44',balao:1},
+cab:{h:'#111',long:1,top:'#8a5a34',j:'#2f6b37',skin:'#a86a44',cocar:1},
+cig:{h:'#1c1010',long:1,top:'#b3242e',j:'#1f9a6a',skin:'#b87850',gold:1,saia:1},
+oxum:{h:'#2a1a14',long:1,top:'#ffc928',j:'#ffe585',skin:'#9a6240',gold:1,oxum:1},
+vo:{h:'#ddd',beard:1,top:'#eee',j:'#f4f4f4',palha:1,skin:'#70442e'}};
+function person(k,x,y,step=0){const o=LOOK[k],s=o.skin||'#f2c7a5';
+oval(x,y,7,3,'#0005');
+if(o.long){r(x-7,y-21,14,13,o.h);r(x-7,y-10,4,3,o.tip||o.h);r(x+3,y-10,4,3,o.tip||o.h)}
+r(x-4,y-5,3,5-step,'#2b2a44');r(x+1,y-5,3,4+step,'#2b2a44');
+r(x-5,y-13,10,8,o.top);r(x-6,y-13,3,8,o.j);r(x+3,y-13,3,8,o.j);r(x-6,y-6,2,2,s);r(x+4,y-6,2,2,s);
+if(o.plaid){for(const d of[-6,3]){r(x+d,y-11,3,1,'#111');r(x+d,y-8,3,1,'#111');r(x+d+1,y-13,1,8,'#241510')}}
+if(o.gold){r(x-1,y-12,2,2,'#ffd34d')}
+r(x-5,y-22,10,9,s);r(x-6,y-24,12,4,o.h);r(x-6,y-21,2,5,o.h);r(x+4,y-21,2,5,o.h);
+if(o.messy){r(x-4,y-26,2,2,o.h);r(x+1,y-25,4,1,o.h)}
+if(o.glass){r(x-3,y-18,1,1,'#2a1c22');r(x+2,y-18,1,1,'#2a1c22');for(const d of[-2.5,2.5]){X.strokeStyle='#111';X.lineWidth=.7;X.beginPath();X.arc(x+d,y-17.5,2.2,0,7);X.stroke()}r(x,y-18,1,1,'#111');
+r(x-5,y-16,1,3,'#46291c');r(x+4,y-16,1,3,'#46291c');r(x-4,y-14,8,2,'#46291c');r(x-1,y-15,2,1,'#b4505a')}
+else{r(x-3,y-18,2,2,'#2a1c22');r(x+1,y-18,2,2,'#2a1c22');
+if(o.beard){r(x-5,y-16,10,4,o.h);r(x-2,y-15,4,1,'#c4776a')}else r(x-1,y-15,2,1,'#b4505a')}
+if(o.gold){r(x-6,y-17,1,2,'#ffd34d');r(x+5,y-17,1,2,'#ffd34d')}
+if(o.palha){r(x-9,y-23,18,2,'#d9b060');r(x-5,y-28,10,5,'#e8c878');r(x-5,y-24,10,1,'#8a5a30')}
+if(o.cocar){r(x-6,y-24,12,2,'#c9a050');for(let i=0;i<5;i++)r(x-6+i*3,y-31+Math.abs(i-2),2,7,i%2?'#fff':'#3fae55')}
+if(o.saia){r(x-7,y-8,14,3,'#d63a3a');r(x-9,y-5,18,3,'#ffc928');r(x-10,y-2,20,2,'#1f9a6a');r(x-6,y-25,12,2,'#ffd34d')}
+if(o.balao){r(x+7,y-24,1,14,'#ddd');oval(x+8,y-28,4,5,'#ff6f91')}
+if(o.oxum){r(x-7,y-8,14,4,'#ffc928');r(x-9,y-4,18,4,'#eaa514');r(x-5,y-26,10,3,'#ffd34d');for(const d of[-5,-1,3])r(x+d,y-28,2,2,'#fff3a0');for(let d=-4;d<5;d+=2)r(x+d,y-22,1,2,'#ffe585');oval(x+10,y-12,4,4,'#ffd34d');oval(x+10,y-12,2,2,'#dff6ff');r(x+9,y-8,2,4,'#ffd34d')}}
+function cat(x,y,yellow){const m=yellow?'#f4a63a':'#565b66',d=yellow?'#d4801f':'#3c404a',s=yellow?.7:1,w=Math.sin(t*3)*2;
+X.save();X.translate(Math.round(x),Math.round(y));X.scale(s,s);
+oval(0,0,8,3,'#0004');oval(7+w/2,-7,3,6,d);oval(0,-5,7,6,m);oval(-1,-12,7,5,m);
+r(-7,-19,3,5,d);r(3,-19,3,5,d);r(-4,-13,2,2,yellow?'#3a2310':'#a8f59a');r(1,-13,2,2,yellow?'#3a2310':'#a8f59a');r(-1,-10,2,1,'#e99');r(-5,-1,3,2,m);r(2,-1,3,2,m);X.restore()}
+function face(k,f=$('face')){f.width=f.height=64;X=f.getContext('2d');X.setTransform(4,0,0,4,0,0);X.clearRect(0,0,16,16);
+if(k=='oz'||k=='kit')cat(8,k=='kit'?18:20,k=='kit');else if(LOOK[k])person(k,8,28);else{oval(8,8,6,6,'#ffd978');oval(8,8,3,3,'#fff')}X=c}
+
+/* estado */
+function init(){p={x:160,y:1210,step:0};oz={x:185,y:1215};kit={x:48,y:1092};
+q={orbs:0,erva:0,vo:0,kit:0,l:0,lan:[0,0,0],v:0,velas:[0,0,0],heart:0,ox:0};endT=0;cam=H;
+E=[{k:'vo',x:215,y:1140},{k:'ere',x:245,y:1055},{k:'cab',x:200,y:935},{k:'cig',x:220,y:545},{k:'ele',x:160,y:180},{k:'kit',x:48,y:1092},{k:'ox',x:132,y:1015},
+{k:'erva',x:40,y:1065},{k:'erva',x:128,y:975},{k:'erva',x:110,y:1160},
+...[880,790,700].map((y,i)=>({k:'lamp',i,y,x:path(y)+(i%2?-24:24)})),
+{k:'vela',i:0,x:55,y:470},{k:'vela',i:1,x:262,y:505},{k:'vela',i:2,x:70,y:395}];hud()}
+const orb=(x,y)=>E.push({k:'orb',x,y});
+const NEED={erva:0,vo:0,kit:1,ere:1,lamp:2,vela:3,cig:3};
+const fase=()=>q.orbs<1?0:q.kit<2?1:q.orbs<2?2:q.orbs<3?3:4;
+const M=[['vo','Vô Joaquim','Colha 3 ramos de ervas brilhantes perto da cachoeira, leve ao Vô e pegue o Orbe.'],['ere','Pedrinho','Fale com o Pedrinho, ache o filhote nas flores amarelas e leve até ele.'],['cab','Caboclo','Acenda as 3 lanternas da mata e pegue o Orbe.'],['cig','Cigana','Acenda as 3 velas da Pedreira, volte à Cigana e pegue o Orbe.']];
+function hud(){const n=fase(),feitas=[q.vo,q.kit==2,q.l==3,q.heart].filter(Boolean).length;
+const obj=n>3?'Cruze a ponte de luz até o Mirante':E.some(e=>e.k=='orb')?'Um Orbe brilha: vá até ele':n==0?(q.erva<3?'Colha as ervas ('+q.erva+'/3)':'Leve as ervas ao Vô Joaquim'):n==1?(q.kit?'Leve o filhote ao Pedrinho':'Ache o filhote nas flores'):n==2?'Acenda as lanternas ('+q.l+'/3)':q.v<3?'Acenda as velas ('+q.v+'/3)':'Volte à Cigana Esmeralda';
+$('hud').textContent='Orbes '+q.orbs+'/3, missões '+feitas+'/4. '+obj;
+const bar=document.createElement('div');bar.id='bar';
+M.forEach(([k,nome,dica],i)=>{const d=document.createElement('div'),f=document.createElement('canvas');d.className=i<n?'ok':i>n?'lock':'now';face(k,f);
+d.append(f,nome,document.createElement('br'),i<n?'✓ feita':i>n?'🔒':'agora');
+d.onclick=()=>{if(mode=='play')say([[k,nome,i<n?'Missão concluída!':i>n?'Bloqueada. Termine primeiro a missão de '+M[n][1]+'.':dica]])};bar.append(d)});
+$('hud').append(bar)}
+function alvo(){const n=fase(),acha=k=>E.find(e=>e.k==k&&!(k=='vela'&&q.velas[e.i])&&!(k=='lamp'&&q.lan[e.i]));
+return acha('orb')||acha([q.erva<3?'erva':'vo',q.kit?'ere':'kit','lamp',q.v<3?'vela':'cig','ele'][n])}
+
+/* diálogos */
+function say(list,cb){lines=list.slice();done=cb;mode='talk';keys={};pad=[0,0];document.body.classList.add('talk');$('box').hidden=false;next()}
+function show([k,n,text]){face(k);$('name').textContent=n;$('text').textContent=text;$('opts').innerHTML=''}
+function next(){if(choice)return;sfx(660,.05);if(lines.length)return show(lines.shift());close();const f=done;done=null;f&&f()}
+function close(){$('box').hidden=true;mode='play';document.body.classList.remove('talk');hud()}
+function ask(who,opts,cb){say([who],null);choice=cb;sel=0;opts.forEach((o,i)=>{const b=document.createElement('button');b.textContent=o;b.onclick=()=>pick(i);$('opts').append(b)});mark()}
+const mark=()=>[...$('opts').children].forEach((b,i)=>b.classList.toggle('sel',i==sel));
+function pick(i){const f=choice;choice=null;close();f(i)}
+
+const MEM=[
+['Todo grande destino começa com um primeiro encontro... Como foi que vocês dois se conheceram?',['Em uma viagem de avião','Por meio de amigos','Numa fila de padaria'],1,'Quase! Pense em quem apresentou esses dois corações...','Amigos abriram a porta. O destino fez o resto.'],
+['O coração batia tão forte que ele mal conseguiu esperar chegar... Onde foi que ele te pediu em namoro?',['Em um restaurante chique no centro','Na praia ao pôr do sol','Na estrada em Saltinho (porque ele estava nervoso demais!)'],2,'Hmm... ele não aguentou esperar chegar a lugar nenhum.','Kkkk! Ele estava tão nervoso que o pedido saiu ali mesmo, na estrada. Nem o GPS esperava por essa!'],
+['Pegar a estrada juntos pela primeira vez é inesquecível... Onde foi a primeira viagem de vocês?',['Pardinho - SP','Campos do Jordão - SP','Ubatuba - SP'],0,'Ainda não... lembre daquela primeira estrada a dois.','Pardinho: o primeiro de muitos caminhos lado a lado.']];
+function memory(e){const m=MEM[q.orbs];$('dim').style.opacity=.75;
+const go=()=>ask(['orb','Memória '+(q.orbs+1),m[0]],m[1],i=>{if(i!=m[2])return say([['orb','Um sussurro carinhoso',m[3]+' Tente de novo.']],go);
+q.orbs++;E.splice(E.indexOf(e),1);[523,659,784,1047].forEach((f,n)=>sfx(f,.5,n*.12));
+say([['orb','Memória recuperada',m[4]]].concat(q.orbs==3?[['oz','Ozzy','Três Orbes! A ponte de luz acendeu lá no alto. Vai. Tem alguém te esperando.']]:[]),()=>$('dim').style.opacity=0)});go()}
+
+function talk(e){const k=e&&e.k,O='Ozzy',V='Vô Joaquim',P='Pedrinho',C='Caboclo das Matas',G='Cigana Esmeralda';
+const um=(n,t)=>say([[k,n,t]]),tira=()=>E.splice(E.indexOf(e),1);
+if(!e){const l=['Ronron... pode continuar. Eu superviso.','Se perguntarem, não fui eu que derrubei nada. Foi a gravidade.','Siga a seta dourada. Eu sigo você, com toda a dignidade.'];return say([['oz',O,l[Math.random()*3|0]]])}
+if(NEED[k]>fase())return say([['oz',O,'Ainda não! Uma missão de cada vez: termine a de '+M[fase()][1]+'.']]);
+if(k=='orb')return memory(e);
+if(k=='erva'){tira();q.erva++;sfx(700+q.erva*90,.4);hud();if(q.erva==3)say([['oz',O,'Três ramos cheirosos! Leve ao Vô Joaquim.']]);return}
+if(k=='vo'){if(q.vo)return um(V,'Vai com Deus e com as almas, minha filha. Um passinho de cada vez.');
+if(q.erva<3)return say([['vo',V,'Saravá, minha filha... chega mais, que o velho não tem pressa.'],['vo',V,'(ri de mansinho) O rapaz lá do Mirante antigamente era todo cético, não acreditava em nada disso não...'],['vo',V,'...mas a Umbanda tem o jeito bonito dela de achar a gente, e fortaleceu ainda mais o amor de vocês.'],['vo',V,'Me traz três raminhos de alecrim e arruda lá da cachoeira?']]);
+q.vo=1;return say([['vo',V,'Que ervas cheirosas. Zi fia, receba o meu benzimento pra sua caminhada.']],()=>{orb(170,1100);say([['vo',V,'Óia ali: o primeiro Orbe de Memória.']])})}
+if(k=='kit'){q.kit=1;tira();miau();return say([['kit','Filhote','Miu! Miu!'],['oz',O,'Achou! Agora vamos levar o pequeno ao Pedrinho.']])}
+if(k=='ere'){if(q.kit==1){q.kit=2;miau();return say([['ere',P,'Eba! O meu amiguinho voltou! Você é muito legal!'],['ere',P,'Ele quer ir com você e com o Ozzy. Cuida bem dele, tá?']])}
+return um(P,q.kit?'Toma um doce de brinde! Gatinho é a melhor coisa do mundo.':'Oi, tia! Meu gatinho correu pra trás das flores amarelas. Procura ele?')}
+if(k=='cab')return um(C,q.l<3?'Salve! Coragem, filha. Ogum abre os caminhos de quem anda com fé. Acenda as três lanternas da trilha.':'Caminho aberto. Que Ogum guarde os seus passos.');
+if(k=='lamp'){if(q.lan[e.i])return;q.lan[e.i]=1;q.l++;sfx(330+q.l*110,.7);if(q.l<3)return hud();orb(160,672);return say([['cab',C,'Os caminhos estão abertos! A passagem para a Pedreira é sua, e um Orbe surgiu.']])}
+if(k=='vela'){if(q.velas[e.i])return;q.velas[e.i]=1;q.v++;sfx(440+q.v*110,.6);if(q.v<3)return hud();return say([['cig',G,'Kaô! A pedreira se acendeu. Vem cá falar comigo, flor.']])}
+if(k=='cig'){if(q.heart)return um(G,'Siga para as estrelas, minha linda. Alegria no coração!');
+if(q.v<3)return um(G,'Boas-vindas, formosura! Três velas de Xangô se apagaram nas pedras. Acende pra gente?');
+return ask(['cig',G,'Antes de seguir para as estrelas, me conta uma coisa... o que foi que fez você se apaixonar por ele?'],['O jeito dele cuidar de mim','O sorriso e o jeito único dele','A conexão que a gente teve desde o início','Simplesmente tudo nele!'],()=>{q.heart=1;orb(160,440);say([['cig',G,'(sorri) Amor de verdade se reconhece nos detalhes que só a alma sabe ler.'],['cig',G,'E olha: o último Orbe acordou.']])})}
+if(k=='ox'){if(q.ox)return;q.ox=1;E.push({k:'oxum',x:160,y:1032});[392,523,659,784,1047].forEach((f,n)=>sfx(f,.9,n*.15));return say([['orb','Vela de Oxum','A chama dança sobre a água... e a cachoeira se ilumina em ouro.'],['oxum','Oxum','Minha filha, eu ouvi o seu coração antes mesmo de você acender a vela.'],['oxum','Oxum','Que o amor de vocês corra como água doce: contorna as pedras e nunca para.']])}
+if(k=='oxum')return um('Oxum','Ora yê yê ô. Cuide desse amor com doçura.');
+if(k=='ele')return say([['ele','Ele','Você veio... Eu sabia que viria, mas meu coração disparou do mesmo jeito.'],['ela','Você','Segui cada memória até aqui.'],['ele','Ele','Eu não acreditava em quase nada. Aí você chegou, e o impossível começou a fazer sentido.'],['ele','Ele','Os amigos, a estrada em Saltinho, Pardinho... eu escolheria tudo de novo.'],['kit','Filhote','Miu!'],['ele','Ele','Eu amo você mais que tudo nesse mundo, e estamos predestinados a estar juntos até o fim dos tempos.']],()=>{mode='end';endT=0;$('hud').hidden=true;document.body.classList.add('talk')})}
+
+const vis=e=>e.k!='ele'||q.orbs>2;
+function act(){if(mode=='talk')return choice?pick(sel):next();if(mode!='play')return;
+let b,d=30;for(const e of E){const n=Math.hypot(e.x-p.x,e.y-p.y);if(vis(e)&&n<d&&!(e.k=='vela'&&q.velas[e.i])&&!(e.k=='lamp'&&q.lan[e.i])){d=n;b=e}}
+if(b)talk(b);else if(Math.hypot(oz.x-p.x,oz.y-p.y)<45){miau();talk()}}
+
+/* mundo */
+const path=y=>160+Math.sin(y/90)*50*Math.min(1,Math.max(0,(y-420)/100));
+const trees=[];for(let y=390;y<H;y+=34)for(const x of[14,306]){if(!(x<100&&y>940&&y<1060))trees.push([x+(y*7%11)-5,y])}
+function free(x,y){if(x<8||x>312||y<168||y>H-15)return 0;
+if(x<115&&y>1420&&y<1495)return 0;
+if(y<645&&q.l<3)return 0;
+if(y<366&&y>232&&(q.orbs<3||Math.abs(x-160)>14))return 0;
+if(x<112&&y>950&&y<1038)return 0;
+return !trees.some(a=>Math.hypot(a[0]-x,a[1]-y)<11)}
+function follow(a,b,gap){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);if(d>gap){a.x+=dx/d*(d-gap)*.12;a.y+=dy/d*(d-gap)*.12}}
+function update(dt){if(mode!='play')return;
+const f=E.find(e=>(['orb','erva','lamp','vela','kit'].includes(e.k)&&!(e.k=='vela'&&q.velas[e.i])&&!(e.k=='lamp'&&q.lan[e.i])||e.k=='ere'&&q.kit==1||e.k=='vo'&&!q.vo&&q.erva>2||e.k=='cig'&&q.v>2&&!q.heart||e.k=='ele'&&q.orbs>2||e.k=='ox'&&!q.ox)&&!(NEED[e.k]>fase())&&Math.hypot(e.x-p.x,e.y-p.y)<26);if(f){keys={};pad=[0,0];return talk(f)}
+let dx=(keys.arrowright||keys.d?1:0)-(keys.arrowleft||keys.a?1:0)+pad[0],dy=(keys.arrowdown||keys.s?1:0)-(keys.arrowup||keys.w?1:0)+pad[1];
+const d=Math.hypot(dx,dy);if(d){const v=80*dt/d;if(free(p.x+dx*v,p.y))p.x+=dx*v;if(free(p.x,p.y+dy*v))p.y+=dy*v;
+const o=p.step;p.step=Math.sin(t*12)>0?1:0;if(o!=p.step&&p.step)sfx(110,.04,0,.04)}else p.step=0;
+if(p.y<235){follow(oz,{x:190,y:184},0);if(q.kit==2)follow(kit,{x:128,y:186},0)}else{follow(oz,p,24);if(q.kit)follow(kit,oz,16)}}
+
+function glow(x,y,R,k){const g=X.createRadialGradient(x,y,0,x,y,R);g.addColorStop(0,k);g.addColorStop(1,'transparent');r(x-R,y-R,R*2,R*2,g)}
+const rnd=n=>{const v=Math.sin(n*91.7)*4375.5;return v-Math.floor(v)};
+function world(){const top=cam-4,bot=cam+vh+4,see=y=>y>top-60&&y<bot+60;
+for(const[a,b,k,k2]of[[960,H,'#4f7a3c','#79a84c'],[640,960,'#1d3a4a','#2e5b60'],[360,640,'#6a3f30','#8d563a']]){r(0,a,W,b-a,k);for(let i=0;i<220;i++){const y=a+rnd(i+a)*(b-a);if(see(y))r(rnd(i*3+a)*W,y,2,3,k2)}}
+for(let y=Math.max(366,top&~3);y<Math.min(H,bot);y+=4)r(path(y)-20+rnd(y)*3,y,40,4,'#b78a5c');
+/* céu, mar e mirante */
+r(0,-600,W,690,'#120c36');for(let i=0;i<160;i++){const y=rnd(i+7)*690-600;r(rnd(i)*W,y,1+(i%9==0),1+(i%9==0),Math.sin(t*2+i)>0?'#fff':'#9fb6ff')}
+oval(250,35,14,14,'#f4f1ff');r(0,90,W,270,'#1d3f78');for(let i=0;i<90;i++){const y=92+rnd(i)*265;r((rnd(i+3)*W+t*6)%W,y,8,1,i%2?'#a9d8ff':'#d7deea')}
+r(40,150,240,86,'#59648f');r(46,154,228,76,'#8b96bd');
+if(q.orbs>2){r(146,232,28,134,'#ffe9a899');for(let i=0;i<30;i++)r(144+rnd(i)*32,366-(t*18+i*23)%136,2,2,i%2?'#ffd34d':'#eef4ff')}
+/* cachoeira */
+if(see(1000)){r(0,930,70,80,'#6b5a48');r(14,930,40,80,'#f5c84c');for(let i=0;i<18;i++)r(16+i*2,930+(t*60+i*31)%76,1,8,'#fff3bd');oval(52,1015,62,26,'#d99a2b');oval(52,1012,48,18,'#ffd766');for(let i=0;i<6;i++)r((t*14+i*19)%90+8,1002+i*4,7,1,'#fff6cc')}
+for(let i=0;i<60;i++){const x=15+rnd(i+40)*130,y=1050+rnd(i+80)*80;r(x,y,3,3,'#ffe14d');r(x+1,y+1,1,1,'#c56b12')}
+if(see(1455)){oval(45,1457,72,40,'#d99a2b');oval(45,1454,60,30,'#ffd766');for(let i=0;i<8;i++)r((t*10+i*17)%80+5,1438+i*5,8,1,'#fff6cc')}
+/* lanternas e velas decorativas */
+for(const[x,y]of trees)if(see(y)){if(y<640){oval(x,y-4,14,11,'#4b2a24');oval(x-3,y-8,8,6,'#8a5140')}else{r(x-2,y-10,5,10,'#4a3020');oval(x,y-18,15,15,y>960?'#2f6b37':'#14333d');oval(x-4,y-22,7,7,y>960?'#58934a':'#24565c')}}
+const list=E.filter(e=>vis(e)&&see(e.y)).map(e=>[e.y,()=>{const{x,y}=e,k=e.k;
+if(k=='orb'){const b=Math.sin(t*3)*3;glow(x,y-10+b,26,'#ffe27acc');oval(x,y-10+b,6,6,'#fff6c8')}
+else if(k=='vela'){oval(x,y,9,3,'#3b241c');r(x-2,y-10,5,10,'#f1e6cc');if(q.velas[e.i]){glow(x,y-13,34,'#ffa52a99');oval(x,y-13,2,4+Math.sin(t*9),'#ffd34d')}else r(x,y-12,1,2,'#000')}
+else if(k=='erva'){glow(x,y-6,18,'#8dffa0bb');for(const d of[-4,0,4]){r(x+d,y-10+Math.abs(d)/2,1,10,'#2f7a3a');oval(x+d,y-10+Math.abs(d)/2,2,3,'#7fe08a')}}
+else if(k=='lamp'){if(q.lan[e.i])glow(x,y-22,44,'#4f8dffaa');r(x-1,y-20,3,20,'#2a2e3a');r(x-5,y-29,10,10,'#59606e');r(x-3,y-27,6,6,q.lan[e.i]?'#dff0ff':'#151821')}
+else if(k=='kit')cat(x,y,1);else if(k=='ox'){oval(x,y,9,3,'#7a5a20');r(x-2,y-11,5,11,'#ffd34d');if(q.ox){glow(x,y-14,50,'#ffd34daa');oval(x,y-14,2,4+Math.sin(t*9),'#fff3a0')}else r(x,y-13,1,2,'#000')}
+else if(k=='vo'){r(x+16,y-30,6,30,'#4a3020');oval(x+20,y-34,18,16,'#2f6b37');person(k,x,y-3);r(x-7,y-5,14,5,'#7a5230');r(x+4,y-17,6,2,'#5a3a20');for(let i=0;i<3;i++){const a=(t*8+i*7)%20;oval(x+11+Math.sin(a)*2,y-19-a,2,2,'#ddd6')}}
+else if(k=='ere'){X.save();X.translate(x,y);X.scale(.75,.75);person(k,0,0);X.restore()}
+else{if(k=='oxum')glow(x,y-14,42,'#ffe27a99');person(k,x,y)}}]);
+list.push([p.y,()=>person('ela',p.x,p.y,p.step)],[oz.y,()=>cat(oz.x,oz.y)]);if(q.kit)list.push([kit.y,()=>cat(kit.x,kit.y,1)]);
+list.sort((a,b)=>a[0]-b[0]).forEach(a=>a[1]());
+const g=mode=='play'&&alvo();if(g&&Math.hypot(g.x-p.x,g.y-p.y)>40){X.save();X.translate(p.x,p.y-12);X.rotate(Math.atan2(g.y-p.y,g.x-p.x));X.fillStyle='#ffd34d';X.beginPath();const a=22+Math.sin(t*6)*2;X.moveTo(a+8,0);X.lineTo(a,-5);X.lineTo(a,5);X.fill();X.restore()}
+for(let i=0;i<45;i++){const y=200+rnd(i+5)*1060+Math.cos(t+i)*9;if(see(y)){const x=rnd(i+9)*W+Math.sin(t*.7+i)*14;glow(x,y,5,'#ffe66d99');r(x,y,1,1,'#fff7a0')}}}
+
+let last=0;function loop(ms){const dt=Math.min((ms-last)/1000||0,.05);last=ms;t+=dt;update(dt);
+let goal=Math.max(0,Math.min(p.y-vh*.5,H-vh+70));
+if(mode=='end'){endT+=dt;goal=-vh-40;if(endT>7&&$('end').hidden)$('end').hidden=false}
+cam+=(goal-cam)*Math.min(1,dt*(mode=='end'?.6:6));
+r(0,0,vw,vh,'#120c2a');c.save();c.translate(Math.round((vw-W)/2),-Math.round(cam));world();
+if(mode=='end')for(let i=0;i<24;i++){const x=rnd(i)*W,y=cam+(rnd(i+2)*vh+t*(i%2?-14:40))%vh;
+if(i%2){oval(x-2,y,2.5,2.5,'#ff8fb4');oval(x+2,y,2.5,2.5,'#ff8fb4');r(x-3,y+1,6,2,'#ff8fb4');r(x-1,y+3,2,2,'#ff8fb4')}else for(let j=0;j<10;j++)r(x-j*3+(t*40)%60,y-j,2,1,j?'#bcd0ff88':'#fff')}
+c.restore();
+const dusk=Math.max(0,Math.min(1,(1200-p.y)/900));r(0,0,vw,vh,`rgba(${110-90*dusk|0},40,${140-60*dusk|0},.13)`);
+requestAnimationFrame(loop)}
+
+/* áudio: caixinha de música com melodia original */
+let ac,out,muted=false,beat=0,when=0;
+function note(f,at,len,vol,type='sine'){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+.015);g.gain.exponentialRampToValueAtTime(.001,at+len);o.connect(g);g.connect(out);o.start(at);o.stop(at+len)}
+function sfx(f,len,delay=0,vol=.08){if(ac)note(f,ac.currentTime+delay,len,vol,'triangle')}
+function miau(){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),a=ac.currentTime;o.type='triangle';o.frequency.setValueAtTime(620,a);o.frequency.linearRampToValueAtTime(900,a+.12);o.frequency.linearRampToValueAtTime(500,a+.35);g.gain.setValueAtTime(.07,a);g.gain.exponentialRampToValueAtTime(.001,a+.38);o.connect(g);g.connect(out);o.start(a);o.stop(a+.4)}
+const hz=n=>440*2**((n-69)/12);
+const CH=[[48,55,59,64],[45,52,55,60],[41,48,52,57],[43,50,53,59]];
+const MEL=[76,0,79,83,81,0,0,0,72,0,76,81,79,0,0,0,69,0,72,76,77,76,72,0,74,0,71,67,74,0,0,0];
+function audio(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();out=ac.createGain();out.gain.value=muted?0:1;out.connect(ac.destination);when=ac.currentTime+.1;
+setInterval(()=>{if(when<ac.currentTime)when=ac.currentTime;while(when<ac.currentTime+.3){const i=beat%32,ch=CH[i/8|0];if(MEL[i]){note(hz(MEL[i]),when,1.4,.07);note(hz(MEL[i]+12),when,.6,.015)}note(hz(ch[[0,1,2,3,2,1,2,1][i%8]]),when,1.1,.04,'triangle');when+=.36;beat++}},90)}ac.resume()}
+
+/* controles */
+const tecla=e=>/^Key[WASD]$/.test(e.code)?e.code[3].toLowerCase():(e.key||'').toLowerCase();
+addEventListener('keydown',e=>{const k=tecla(e);if(mode=='title'||mode=='end')return;
+if(k.startsWith('arrow')||['w','a','s','d',' ','enter'].includes(k))e.preventDefault();
+if(k==' '||k=='enter'){if(!e.repeat)act();return}
+if(choice){const n=$('opts').children.length;if(k=='arrowdown'||k=='s')sel=(sel+1)%n;if(k=='arrowup'||k=='w')sel=(sel+n-1)%n;mark();return}
+keys[k]=1});
+addEventListener('keyup',e=>{delete keys[tecla(e)];if(e.key==' ')e.preventDefault()});
+addEventListener('blur',()=>{keys={};pad=[0,0]});
+function move(e){e.preventDefault();const b=$('pad').getBoundingClientRect(),q=e.targetTouches[0],x=q.clientX-b.left-72,y=q.clientY-b.top-72,a=v=>Math.abs(v)>18?Math.sign(v):0;pad=[a(x),a(y)]}
+for(const n of['touchstart','touchmove'])$('pad').addEventListener(n,move,{passive:false});
+for(const n of['touchend','touchcancel'])$('pad').addEventListener(n,()=>pad=[0,0]);
+$('a').addEventListener('touchstart',e=>{e.preventDefault();audio();act()},{passive:false});$('a').onclick=act;
+$('row').onclick=()=>{if(!choice)next()};
+const avancar=()=>{if(mode=='talk'&&!choice)next()};let ini=null;
+cv.onclick=avancar;
+cv.addEventListener('touchstart',e=>{e.preventDefault();document.body.classList.add('touch');if(ac)ac.resume();if(mode=='talk')return avancar();const d=e.changedTouches[0];ini={id:d.identifier,x:d.clientX,y:d.clientY}},{passive:false});
+cv.addEventListener('touchmove',e=>{e.preventDefault();if(!ini||mode!='play')return;for(const d of e.changedTouches)if(d.identifier==ini.id){const x=d.clientX-ini.x,y=d.clientY-ini.y,a=v=>Math.abs(v)>14?Math.sign(v):0;pad=[a(x),a(y)]}},{passive:false});
+for(const n of['touchend','touchcancel'])cv.addEventListener(n,e=>{for(const d of e.changedTouches)if(ini&&d.identifier==ini.id){ini=null;pad=[0,0]}});
+document.addEventListener('gesturestart',e=>e.preventDefault());
+$('mute').onclick=e=>{audio();muted=!muted;out.gain.value=muted?0:1;e.target.textContent=muted?'Mudo':'Som';e.target.blur()};
+function begin(){init();audio();$('title').hidden=$('end').hidden=true;$('hud').hidden=false;$('dim').style.opacity=0;cam=p.y-vh*.5;
+say([['oz','Ozzy','Miau! Você acordou na Cachoeira Dourada. Bem-vinda a Aruanda.'],['oz','Ozzy','Sou o Ozzy, seu guia. Três Orbes de Memória acendem a ponte até o Mirante. Faça uma missão de cada vez: a seta dourada mostra o caminho.']])}
+$('start').onclick=$('again').onclick=e=>{e.target.blur();begin()};
+init();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
